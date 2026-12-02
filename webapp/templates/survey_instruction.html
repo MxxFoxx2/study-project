@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Инструкция — Психологическая диагностика{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="progress-head">
+    <span><span class="badge accent">{{ step.spectrum_name }}</span></span>
+    <span>Инструкция · пройдено {{ number }} из {{ total }} вопросов</span>
+  </div>
+  <div class="progress-track" role="progressbar" aria-valuenow="{{ number }}"
+       aria-valuemin="0" aria-valuemax="{{ total }}">
+    <div class="progress-fill" style="width: {{ percent }}%"></div>
+  </div>
+  <h1 class="mt-4">Инструкция</h1>
+  <p class="muted">Далее {{ step.method_question_count }} вопросов; после каждого можно вернуться назад.</p>
+  <div class="instruction">{{ step.text }}</div>
+  <div class="actions-row">
+    <form method="post" action="{{ url_for('survey_next') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="primary">Понятно, продолжить</button>
+    </form>
+    {% if index > 0 %}
+    <form method="post" action="{{ url_for('survey_back') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit">Назад</button>
+    </form>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

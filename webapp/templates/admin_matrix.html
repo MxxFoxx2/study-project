@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Сводная матрица шкал — Психологическая диагностика{% endblock %}
+{% block content %}
+<p><a class="button-link" href="{{ url_for('admin_results') }}">← К результатам студентов</a></p>
+<h1>Сводная матрица шкал</h1>
+<p class="muted">Строка — респондент, столбец — шкала. Таблица собрана из завершённых опросов; для SPSS удобнее скачать CSV с кодами колонок.</p>
+<div class="filters" role="group" aria-label="Фильтр матрицы">
+  <label>Группа
+    <select id="matrix-group">
+      <option value="">Все группы</option>
+      {% for group in groups %}<option value="{{ group }}">{{ group }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Поиск
+    <input id="matrix-search" type="search" placeholder="Логин, ФИО">
+  </label>
+  <label>Есть уровень
+    <select id="matrix-level">
+      <option value="">Любой</option>
+      <option value="low">Низкий</option>
+      <option value="mid">Средний</option>
+      <option value="high">Высокий</option>
+      <option value="warn">Предупреждение</option>
+    </select>
+  </label>
+  <span class="muted" id="matrix-counter" aria-live="polite"></span>
+</div>
+<div class="stats">
+  <span class="stat">Респондентов: <strong>{{ rows|length }}</strong></span>
+  <span class="stat">Шкал: <strong>{{ codes|length }}</strong></span>
+</div>
+<div class="actions-row">
+  <a class="button-link primary" href="{{ url_for('admin_matrix_file', kind='xlsx') }}">Скачать Excel</a>
+  <a class="button-link" href="{{ url_for('admin_matrix_file', kind='csv') }}">Скачать CSV (SPSS)</a>
+  <a class="button-link" href="{{ url_for('admin_matrix_file', kind='legend') }}">Легенда кодов</a>
+</div>
+
+{% if warnings %}
+<section class="card">
+  <h2>Замечания</h2>
+  <ul>{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+<section class="card">
+  <div class="table-wrap">
+    <table class="matrix-table">
+      <thead>
+        <tr>
+          <th>Логин</th><th>ФИО</th><th>Группа</th><th>Завершён</th><th> M15 </th>
+          {% for method, scale in canonical %}<th>{{ method }} · {{ scale }}</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr data-group="{{ row['Группа'] }}"
+            data-levels="{{ row.get('_level_set', '') }}"
+            data-search="{{ (row['Логин'] ~ ' ' ~ row['ФИО'] ~ ' ' ~ row['Группа'])|lower }}">
+          <td>{{ row['Логин'] }}</td>
+          <td>{{ row['ФИО'] }}</td>
+          <td>{{ row['Группа'] }}</td>
+          <td>{{ row['Завершён']|human_datetime }}</td>
+          <td>{{ row['M15_вручную'] if row['M15_вручную'] != '' else '—' }}</td>
+          {% for method, scale in canonical %}
+          {% set key = method ~ ' :: ' ~ scale %}
+          <td class="mx-{{ row.get('_cell_levels', {}).get(key, 'neutral') }}">{{ row.get(key, '') }}</td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+        {% if not rows %}
+        <tr><td colspan="{{ codes|length + 5 }}">Нет завершивших опрос.</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">Коды для SPSS есть только в CSV и в легенде; здесь и в Excel — названия методик и шкал.</p>
+</section>
+{% endblock %}

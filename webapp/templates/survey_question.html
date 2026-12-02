@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Вопрос {{ number }} — Психологическая диагностика{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="progress-head">
+    <span><span class="badge accent">{{ step.spectrum_name }}</span></span>
+    <span>Вопрос {{ step.local_index }} из {{ step.method_question_count }} · Шаг {{ number }} из {{ total }} · {{ '%.1f'|format(percent)|replace('.', ',') }}%</span>
+  </div>
+  <div class="progress-track" role="progressbar" aria-valuenow="{{ number }}"
+       aria-valuemin="1" aria-valuemax="{{ total }}">
+    <div class="progress-fill" style="width: {{ [percent, 1]|max }}%"></div>
+  </div>
+
+  <h1 class="question-text">{{ step.text }}</h1>
+
+  {% if step.hint %}<p class="answer-hint">Формат ответа: {{ step.hint }}</p>{% endif %}
+  {% if step.answer_type == 'LIKERT_5_META' %}
+    <p class="answer-hint">Обоснование обязательно: 1 балл за ответ, 2 балла за обоснование.</p>
+    {% if step.prompts %}<p class="muted">Ответьте по пунктам: {{ step.prompts|join(', ') }}.</p>{% endif %}
+  {% endif %}
+
+  {% if error %}<div class="flash bad" role="alert">{{ error }}</div>{% endif %}
+
+  <form method="post" action="{{ url_for('survey_answer') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if step.free_text %}
+      <label>Ваш ответ
+        <textarea name="answer" rows="6" required
+                  placeholder="а) ответ; б) условие или обоснование; в) пояснение">{{ saved }}</textarea>
+      </label>
+    {% else %}
+      <div class="choices">
+        {% for choice in step.choices %}
+        <label class="choice">
+          <input type="radio" name="answer" value="{{ choice.value }}"
+                 {% if saved == choice.value %}checked{% endif %} required>
+          <span>{{ choice.label }}</span>
+        </label>
+        {% endfor %}
+      </div>
+    {% endif %}
+    <div class="actions-row">
+      <button type="submit" class="primary">Ответить</button>
+    </div>
+  </form>
+  <div class="actions-row">
+    <form method="post" action="{{ url_for('survey_back') }}" class="inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit">Назад</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

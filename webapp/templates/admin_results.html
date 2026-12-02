@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Результаты студентов — Психологическая диагностика{% endblock %}
+{% block content %}
+<p><a class="button-link" href="{{ url_for('admin_users') }}">← Пользователи</a></p>
+<h1>Результаты студентов</h1>
+<p class="muted">Список студентов, статус прохождения и ручная оценка методики 15 (КМ).</p>
+<div class="actions-row">
+  <a class="button-link" href="{{ url_for('admin_matrix') }}">Сводная матрица шкал →</a>
+</div>
+<div class="stats">
+  <span class="stat">Студентов: <strong>{{ rows|length }}</strong></span>
+  <span class="stat">Завершили опрос: <strong>{{ completed }}</strong></span>
+  <span class="stat">Оценено M15: <strong>{{ assessed }}</strong></span>
+</div>
+<div class="filters" role="group" aria-label="Фильтр студентов">
+  <label>Группа
+    <select id="result-group">
+      <option value="">Все группы</option>
+      {% for group in groups %}<option value="{{ group }}">{{ group }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Поиск
+    <input id="result-search" type="search" placeholder="Логин, ФИО">
+  </label>
+  <span class="muted" id="result-counter" aria-live="polite"></span>
+</div>
+
+<section class="card">
+  <h2>Студенты <span class="count">{{ rows|length }}</span></h2>
+  {% if not rows %}
+  <p class="muted">Студентов пока нет. Добавьте их в админ-панели пользователей.</p>
+  {% else %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Логин</th><th>ФИО</th><th>Группа</th><th>Опрос</th>
+            <th>Завершён</th><th>M15, баллов</th><th>Действие</th></tr>
+      </thead>
+      <tbody data-student-rows>
+        {% for row in rows %}
+        <tr data-group="{{ row.group_code }}"
+            data-search="{{ (row.username ~ ' ' ~ row.full_name ~ ' ' ~ row.group_code)|lower }}">
+          <td>{{ row.username }}</td>
+          <td>{{ row.full_name }}</td>
+          <td>{{ row.group_code }}</td>
+          <td>
+            <span class="badge {{ 'ok' if row.status == 'completed' else ('warning' if row.status == 'in_progress' else '') }}">
+              {{ row.status|status_label }}
+            </span>
+          </td>
+          <td>{{ row.completed_at|human_datetime }}</td>
+          <td>{{ row.manual_total if row.manual_total is not none else 'не оценён' }}</td>
+          <td>
+            <a class="button-link" href="{{ url_for('admin_result', user_id=row.id) }}">
+              {{ 'оценка M15' if row.status == 'completed' else 'подробнее' }}
+            </a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

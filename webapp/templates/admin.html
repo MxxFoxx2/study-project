@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Админ-панель — Психологическая диагностика{% endblock %}
+{% block content %}
+<h1>Админ-панель</h1>
+<p class="muted">Добавление пользователей — только через эту форму. Студенты не могут зарегистрироваться самостоятельно.</p>
+<div class="actions-row">
+  <a class="button-link primary" href="{{ url_for('admin_results') }}">Результаты студентов и оценка M15</a>
+</div>
+<div class="stats">
+  <span class="stat">Всего: <strong>{{ users|length }}</strong></span>
+  <span class="stat">Активных администраторов: <strong>{{ admins }}</strong></span>
+</div>
+
+<div class="grid">
+  <section class="card">
+    <h2>Добавить пользователя</h2>
+    {% if error %}<div class="flash bad" role="alert">{{ error }}</div>{% endif %}
+    <form method="post" action="{{ url_for('admin_users') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label for="new-username">Логин <span class="required" aria-hidden="true">*</span>
+        <input id="new-username" type="text" name="username" required minlength="3" maxlength="32"
+               placeholder="ivanov" pattern="[A-Za-z0-9_.-]{3,32}">
+      </label>
+      <label for="new-password">Пароль (не менее 8 символов) <span class="required" aria-hidden="true">*</span>
+        <input id="new-password" type="password" name="password" required minlength="8">
+      </label>
+      <label for="new-name">ФИО <span class="required" aria-hidden="true">*</span>
+        <input id="new-name" type="text" name="full_name" required placeholder="Иванов Иван Иванович">
+      </label>
+      <label for="new-group">Группа (формат ИС-25-21С) <span class="required" aria-hidden="true">*</span>
+        <input id="new-group" type="text" name="group_code" required placeholder="ИС-25-21С">
+      </label>
+      <label for="new-role">Роль
+        <select id="new-role" name="role">
+          <option value="student" selected>Студент</option>
+          <option value="admin">Администратор</option>
+        </select>
+      </label>
+      <button type="submit" class="primary">Добавить пользователя</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Пользователи <span class="count">{{ users|length }}</span></h2>
+    {% if not users %}
+      <p class="muted">Пользователей пока нет. Добавьте первого с помощью формы слева.</p>
+    {% else %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Логин</th><th>ФИО</th><th>Группа</th><th>Роль</th><th>Статус</th><th>Действия</th></tr>
+        </thead>
+        <tbody>
+          {% for u in users %}
+          <tr class="{{ '' if u['is_active'] else 'inactive' }}">
+            <td>{{ u['username'] }}</td>
+            <td>{{ u['full_name'] }}</td>
+            <td>{{ u['group_code'] }}</td>
+            <td>
+              <span class="badge {{ 'accent' if u['role'] == 'admin' else '' }}">
+                {{ 'админ' if u['role'] == 'admin' else 'студент' }}
+              </span>
+            </td>
+            <td>
+              <span class="badge {{ 'ok' if u['is_active'] else 'bad' }}">
+                {{ 'активен' if u['is_active'] else 'отключён' }}
+              </span>
+            </td>
+            <td class="actions">
+              <form method="post" action="{{ url_for('toggle_user', user_id=u['id']) }}" class="inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" title="{{ 'Отключить учётную запись' if u['is_active'] else 'Включить учётную запись' }}">
+                  {{ 'Отключить' if u['is_active'] else 'Включить' }}
+                </button>
+              </form>
+              <form method="post" action="{{ url_for('remove_user', user_id=u['id']) }}" class="inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="danger" title="Удалить пользователя">Удалить</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

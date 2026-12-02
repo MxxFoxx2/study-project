@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Результаты опроса — Психологическая диагностика{% endblock %}
+{% block content %}
+<h1>Результаты опроса</h1>
+<p>
+  <span class="badge {{ 'ok' if summary.status == 'completed' else 'bad' }}">{{ summary.status|status_label }}</span>
+</p>
+<div class="stats">
+  <span class="stat">Спектров: <strong>{{ summary.completed_spectra }}/{{ summary.spectra }}</strong></span>
+  <span class="stat">Ответов: <strong>{{ summary.answers }}</strong></span>
+  <span class="stat">Шкал: <strong>{{ summary.scales|length }}</strong></span>
+</div>
+<div class="actions-row">
+  <a class="button-link primary" href="{{ url_for('survey_file', kind='results') }}">Скачать ответы.xlsx</a>
+  <a class="button-link" href="{{ url_for('survey_file', kind='portrait') }}">Скачать портрет.xlsx</a>
+</div>
+
+{% if summary.problems %}
+<section class="card">
+  <h2>Замечания к обработке</h2>
+  <p class="muted">Ответы сохранены, но часть шкал могла не рассчитаться — сообщите психологу.</p>
+  <ul>{% for problem in summary.problems %}<li>{{ problem }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+<div class="filters" role="group" aria-label="Фильтр шкал">
+  <label>Поиск
+    <input id="scale-search" type="search" placeholder="Методика или шкала">
+  </label>
+  <label>Уровень
+    <select id="level-filter">
+      <option value="">Все уровни</option>
+      <option value="low">Низкий</option>
+      <option value="mid">Средний</option>
+      <option value="high">Высокий</option>
+      <option value="warn">Предупреждение</option>
+      <option value="neutral">Описание</option>
+    </select>
+  </label>
+  <span class="muted" id="scale-counter" aria-live="polite"></span>
+</div>
+<nav class="spectrum-nav" aria-label="Переход к спектру">
+  {% for spectrum, items in summary.scales|groupby('spectrum') %}
+  <a href="#spectrum-{{ loop.index }}" data-spectrum-link="spectrum-{{ loop.index }}">{{ spectrum }}</a>
+  {% endfor %}
+</nav>
+<p class="muted">Цвет метки показывает уровень выраженности, а не «хорошо/плохо». Поиск и фильтр только скрывают строки.</p>
+<details class="conclusions">
+  <summary>Текстовые выводы: 3 варианта формулировки на каждую шкалу</summary>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Методика</th><th>Шкала</th><th>Балл</th><th>Основной вывод</th><th>Вариант 2</th><th>Вариант 3</th></tr>
+      </thead>
+      <tbody>
+        {% for scale in summary.scales %}
+        {% set variants = scale.get('variants', []) %}
+        <tr>
+          <td>{{ scale.methodology }}</td>
+          <td>{{ scale.name }}</td>
+          <td class="score">{{ scale.score }} / {{ scale.max }}</td>
+          <td class="wide">{{ variants[0] if variants|length > 0 else '—' }}</td>
+          <td class="wide">{{ variants[1] if variants|length > 1 else '—' }}</td>
+          <td class="wide">{{ variants[2] if variants|length > 2 else '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</details>
+{% for spectrum, items in summary.scales|groupby('spectrum') %}
+<section class="card" id="spectrum-{{ loop.index }}" data-spectrum-section>
+  <h2>{{ spectrum }} <span class="count">{{ items|list|length }} шкал</span></h2>
+  <div class="table-wrap scales-wrap">
+    <table class="scales-table">
+      <thead>
+        <tr><th>Методика</th><th>Шкала</th><th>Балл</th><th>Уровень</th></tr>
+      </thead>
+      <tbody>
+        {% for scale in items %}
+        <tr data-level="{{ scale.interpretation|level_class }}">
+          <td>{{ scale.methodology }}</td>
+          <td>{{ scale.name }}</td>
+          <td class="score">{{ scale.score }} / {{ scale.max }}</td>
+          <td><span class="level level-{{ scale.interpretation|level_class }}">{{ scale.interpretation }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endfor %}
+{% endblock %}

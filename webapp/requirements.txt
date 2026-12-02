@@ -1,0 +1,3 @@
+# Зависимости веб-интерфейса
+# Flask тянет Jinja2, Werkzeug и MarkupSafe
+flask>=3.0,<4

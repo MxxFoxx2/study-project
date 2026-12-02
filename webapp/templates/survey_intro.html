@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Опросник — Психологическая диагностика{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h1>Опросник</h1>
+  <div class="stats">
+    <span class="stat">Методик: <strong>20</strong></span>
+    <span class="stat">Вопросов: <strong>{{ questions }}</strong></span>
+  </div>
+  <p>Перед началом каждой методики будет показана инструкция.</p>
+  <p><strong>Ориентировочное время: 30–45 минут.</strong> Всего {{ questions }} вопросов.
+     Перед каждой из 20 методик показывается инструкция — она не считается за вопрос.
+     Прерваться можно в любой момент: после повторного входа опрос продолжится
+     с сохранённого места.</p>
+  <p class="muted">Отвечайте честно: правильность выводов зависит от точности
+     ответов. Вернуться к предыдущему вопросу можно в любой момент.</p>
+  <form method="post" action="{{ url_for('survey_begin') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="primary">Начать опрос</button>
+  </form>
+</section>
+{% endblock %}

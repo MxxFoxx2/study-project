@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}{{ user['username'] }} — результат — Психологическая диагностика{% endblock %}
+{% block content %}
+<p><a class="button-link" href="{{ url_for('admin_results') }}">← Все результаты</a></p>
+<h1>{{ user['full_name'] }} <span class="count">{{ user['username'] }}</span></h1>
+<dl class="info">
+  <dt>Группа</dt><dd>{{ user['group_code'] }}</dd>
+  <dt>Опрос</dt><dd>{{ progress['status']|status_label }}, завершён {{ progress['completed_at']|human_datetime }}</dd>
+</dl>
+
+<div class="actions-row">
+  <a class="button-link primary" href="{{ url_for('admin_result_file', user_id=user['id'], kind='results') }}">Скачать ответы.xlsx</a>
+  <a class="button-link" href="{{ url_for('admin_result_file', user_id=user['id'], kind='portrait') }}">Скачать портрет.xlsx</a>
+</div>
+
+<section class="card">
+  <h2>Сводка по шкалам <span class="count">{{ summary.scales|length }}</span></h2>
+  <div class="stats">
+    <span class="stat">Спектров: <strong>{{ summary.completed_spectra }}/{{ summary.spectra }}</strong></span>
+    <span class="stat">Ответов: <strong>{{ summary.answers }}</strong></span>
+    <span class="stat">Статус: <strong>{{ summary.status }}</strong></span>
+  </div>
+  <p class="muted">Таблица на {{ summary.scales|length }} строк вынесена на отдельную страницу, чтобы не мешать оценке M15.</p>
+  <div class="actions-row">
+    <a class="button-link" href="{{ url_for('admin_scales', user_id=user['id']) }}">Открыть сводку по шкалам →</a>
+  </div>
+</section>
+
+{% if summary.problems %}
+<section class="card">
+  <h2>Проблемы обработки</h2>
+  <ul>{% for problem in summary.problems %}<li>{{ problem }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Ручная оценка M15 <span class="count">{{ total }} / 46</span></h2>
+  <p class="muted">{{ key['rule'] }}</p>
+  {% if assessed %}<p class="muted">Оценка уже сохранена; повторное сохранение обновит её.</p>{% endif %}
+  {% if errors %}
+  <div class="flash bad" role="alert">{{ errors|join(' ') }}</div>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('admin_result', user_id=user['id']) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <h3>Ответы студента и ключ</h3>
+    <p class="muted">Против каждого задания — дословный ответ студента, ключ источника и поля для баллов. Ответ без обоснования оценивается частично.</p>
+    <div class="table-wrap">
+      <table class="score-table">
+        <thead>
+          <tr><th>Задание</th><th>Текст задания</th><th>Ответ студента</th><th>Ключ: ответ и обоснование</th><th>Баллы</th></tr>
+        </thead>
+        <tbody>
+          {% for task in tasks %}
+          {% set row = key['rows'][loop.index0] %}
+          {% set values = scores.get(task.number|string, []) %}
+          <tr>
+            <td>{{ task.number }}</td>
+            <td class="wide">{{ task.text }}</td>
+            <td class="wide">{{ task.answer or '—' }}</td>
+            <td class="wide">{{ row[1] }}; {{ row[2] }}</td>
+            <td>
+              {% for criterion in criteria[task.number] %}
+              {% set i = loop.index0 %}
+              <label class="score-line">
+                {{ criterion[0] }} (до {{ criterion[1] }})
+                <input type="number" min="0" max="{{ criterion[1] }}" step="1" required
+                       name="c_{{ task.number }}_{{ i }}"
+                       value="{{ values[i] if i < values|length else '' }}">
+              </label>
+              {% endfor %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Категории умений</h3>
+    <div class="grid">
+      {% for cat in key['categories'] %}
+      {% set current = categories.get(cat[0]|string, '') %}
+      <label>{{ cat[0] }}. {{ cat[2] }} (задания {{ cat[1] }})
+        <select name="cat_{{ cat[0] }}">
+          <option value="">— не оценена —</option>
+          {% for value, label in category_labels.items() %}
+          <option value="{{ value }}" {% if current == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      {% endfor %}
+    </div>
+    <p class="muted">{{ key['category_rule'] }}</p>
+    <div class="actions-row">
+      <button type="submit" class="primary">Сохранить оценку</button>
+    </div>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Личный кабинет — Психологическая диагностика{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <p>
+    {% if survey_completed %}
+      <span class="badge ok">Опрос завершён</span>
+    {% elif survey_started %}
+      <span class="badge warning">Опрос в процессе</span>
+    {% else %}
+      <span class="badge">Опрос не начат</span>
+    {% endif %}
+  </p>
+  <h1>Личный кабинет</h1>
+  <p>Здравствуйте, {{ user['full_name'] }}!</p>
+  <dl class="info">
+    <dt>Логин</dt><dd>{{ user['username'] }}</dd>
+    <dt>Группа</dt><dd>{{ user['group_code'] }}</dd>
+    <dt>Учётная запись создана</dt><dd>{{ user['created_at'] }}</dd>
+  </dl>
+  <p class="muted">Ваша учётная запись выдана администратором. Регистрация студентов в системе не предусмотрена.</p>
+
+  <div class="actions-row">
+    {% if survey_completed %}
+      <a class="button-link primary" href="{{ url_for('survey_start') }}">Посмотреть результаты опроса</a>
+    {% elif survey_started %}
+      <a class="button-link primary" href="{{ url_for('survey_step') }}">Продолжить опрос</a>
+    {% else %}
+      <a class="button-link primary" href="{{ url_for('survey_start') }}">Пройти опросник</a>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

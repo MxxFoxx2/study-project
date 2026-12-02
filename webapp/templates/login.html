@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Вход — Психологическая диагностика{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <p><span class="badge accent">Учебный проект</span></p>
+  <h1>Вход в систему</h1>
+  <p class="muted">Учётные записи создаёт администратор. Самостоятельная регистрация студентов не предусмотрена.</p>
+
+  {% if error %}<div class="flash bad" role="alert">{{ error }}</div>{% endif %}
+
+  <form method="post" action="{{ url_for('login') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="login-username">Логин <span class="required" aria-hidden="true">*</span>
+      <input id="login-username" type="text" name="username" required autofocus autocomplete="username">
+    </label>
+    <label for="login-password">Пароль <span class="required" aria-hidden="true">*</span>
+      <input id="login-password" type="password" name="password" required autocomplete="current-password">
+    </label>
+    <button type="submit" class="primary">Войти</button>
+  </form>
+</section>
+{% endblock %}
