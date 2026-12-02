@@ -19,7 +19,7 @@
 | `interfaces.py` | Контракты `IThematicBlock`, `IResultsCollector`, `IUIHandler` |
 | `engine.py` | `SurveyEngine` — движок прохождения |
 | `collector.py` | Сборщик результатов: `ResultsCollector`, `SimpleResultsCollector` |
-| `console_ui.py` | `ConsoleUIHandler` (консольный UI, включая экран «Портрета личности») |
+| `_testing/console_ui.py` | `ConsoleUIHandler` — служебная реализация UI только для автотестов |
 | `selftest.py` | Проверка инвариантов движка: `python -m survey_engine.selftest` |
 | `collector_selftest.py` | Проверка сборщика результатов: `python -m survey_engine.collector_selftest` |
 
@@ -69,7 +69,7 @@
 
 Статусы сессии: `completed`, `interrupted`, `error`.
 
-Перед опросом `main.py` проверяет ключи (`validate_keys`): ключ для
+Перед опросом валидатор проверяет ключи (`validate_keys`): ключ для
 несуществующего пункта, ключ для чужой шкалы, ключ вне допустимых вариантов
 ответа или отсутствие ключа у пункта match-шкалы печатаются как
 `[ВНИМАНИЕ]`; опрос при этом не блокируется.
@@ -167,11 +167,10 @@ collector.export_portrait(portrait, "portrait.xlsx")
 ```bash
 python -m survey_engine.selftest            # 88 проверок движка
 python -m survey_engine.collector_selftest  # 61 проверка сборщика
-python main.py                              # полный прогон с портретом
 ```
 
-По завершении `main.py` печатает «Результаты опроса», затем «Портрет
-личности» и сохраняет `results.xlsx` + `portrait.xlsx`. В `results.xlsx`
+При прохождении через веб-интерфейс движок формирует «Портрет личности» и
+сохраняет `results.xlsx` + `portrait.xlsx`. В `results.xlsx`
 листы «Сессия», «Методики», «Ответы», «Шкалы»; в листе «Ответы» рядом с
 каждым ответом — текст вопроса, тип ответа, варианты и балл. Чтобы тексты
 попали в выгрузку, вызовите `collector.set_questions(blocks)` перед опросом.
@@ -184,12 +183,12 @@ python main.py                              # полный прогон с по�
 
 ```python
 from survey_engine import (
-    SurveyEngine, ConsoleUIHandler, SimpleResultsCollector,
-    Respondent, SpectrumDeclaration
+    SurveyEngine, SimpleResultsCollector, Respondent, SpectrumDeclaration
 )
+from survey_engine._testing.console_ui import ConsoleUIHandler  # тестовая реализация UI
 from survey_engine.methodology_blocks import create_spectrum_block
 
-ui = ConsoleUIHandler(colored=True)
+ui = ConsoleUIHandler(colored=False)
 collector = SimpleResultsCollector("results.xlsx")
 engine = SurveyEngine(ui, collector, team_id="Команда 1")
 

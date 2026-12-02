@@ -5,7 +5,8 @@ import json
 import os
 import shutil
 import tempfile
-from survey_engine import SurveyEngine, ConsoleUIHandler, SimpleResultsCollector, create_all_blocks
+from survey_engine import SurveyEngine, SimpleResultsCollector, create_all_blocks
+from survey_engine._testing.console_ui import ConsoleUIHandler
 from survey_engine.contracts import Respondent, Answer, QuestionDirection
 from survey_engine.methodology_blocks import SCALES, REVERSE, MATCH_KEYS, MULTI_KEYS, DERIVED
 from survey_engine.methodology_blocks.source_keys import (
@@ -472,7 +473,8 @@ def test_docs_keys():
 def run_engine_selftest():
     """Полный прогон движка с авто-ответами (smoke test)."""
     print("\n=== Smoke test движка (авто-ответы) ===")
-    from survey_engine import SurveyEngine, ConsoleUIHandler, SimpleResultsCollector, create_all_blocks
+    from survey_engine import SurveyEngine, SimpleResultsCollector, create_all_blocks
+    from survey_engine._testing.console_ui import ConsoleUIHandler
     from survey_engine.contracts import Respondent
 
     class AutoUI:

@@ -504,7 +504,7 @@ def t_console_input_prompt():
     from contextlib import redirect_stdout
     from unittest.mock import patch
 
-    from .console_ui import ConsoleUIHandler
+    from ._testing.console_ui import ConsoleUIHandler
 
     ui = ConsoleUIHandler(colored=False)
 
@@ -553,7 +553,7 @@ def t_console_group_format():
     from contextlib import redirect_stdout
     from unittest.mock import patch
 
-    from .console_ui import ConsoleUIHandler, is_valid_group
+    from ._testing.console_ui import ConsoleUIHandler, is_valid_group
 
     check("группа: эталон проходит проверку", is_valid_group("ИС-25-21С"))
     check("группа: регистр нормализуется", is_valid_group("ис-25-21с"))

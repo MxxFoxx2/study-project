@@ -3,12 +3,12 @@ import sys
 import time
 from typing import Optional
 from datetime import datetime
-from .contracts import AnswerType, Question, SurveySession, NavigationAction
-from .interfaces import IUIHandler
+from ..contracts import AnswerType, Question, SurveySession, NavigationAction
+from ..interfaces import IUIHandler
 
 # Формат группы общий для консоли и веб-интерфейса — живёт в `validation.py`
 # и реэкспортируется здесь для совместимости.
-from .validation import GROUP_PATTERN, normalize_group, is_valid_group
+from ..validation import GROUP_PATTERN, normalize_group, is_valid_group
 
 
 class ConsoleUIHandler(IUIHandler):

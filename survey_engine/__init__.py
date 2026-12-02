@@ -16,7 +16,6 @@ from .exceptions import SurveyException
 from .levels import level_class, LEVEL_STYLES
 from .formatting import status_label, human_datetime, human_group
 from .methodology_blocks import create_all_blocks, validate_keys
-from .console_ui import ConsoleUIHandler
 
 __all__ = [
     "Question", "Answer", "ScaleResult", "MethodologyResult",
@@ -29,7 +28,6 @@ __all__ = [
     "level_class", "LEVEL_STYLES",
     "status_label", "human_datetime", "human_group",
     "ResultsCollector", "SimpleResultsCollector",
-    "ConsoleUIHandler",
     "create_all_blocks",
     "validate_keys",
 ]
