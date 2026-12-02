@@ -33,3 +33,17 @@ webapp/.opencode/
 # OS junk
 Thumbs.db
 .DS_Store
+
+
+# Environment and local secrets
+.env
+.env.*
+!.env.example
+*.secret
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+/webapp/*.sqlite3*
+/webapp/*.db*
