@@ -29,6 +29,12 @@ def token_from(response):
     return match.group(1) if match else ""
 
 
+def question_id_from(response):
+    match = re.search(r'name="question_id" value="([^"]+)"',
+                      response.get_data(as_text=True))
+    return match.group(1) if match else ""
+
+
 def get_token(client, path):
     return token_from(client.get(path))
 
@@ -164,6 +170,10 @@ def main() -> int:
               and verify_password("Student123!", created["password_hash"]))
         check("в таблице пользователей появилась новая строка",
               user_count(db_path) == 2, str(user_count(db_path)))
+        pending_results = client.get("/admin/results").get_data(as_text=True)
+        check("психолог: у незавершённого опроса есть статус без ссылки на результаты",
+              "Иванов Иван Иванович" in pending_results
+              and f'href="/admin/results/{created["id"]}"' not in pending_results)
 
         # 5. Некорректный формат группы не создаёт пользователя.
         bad_group = client.post("/admin/users", data={
@@ -229,9 +239,8 @@ def main() -> int:
               "30–45 минут" in intro_html and "491" in intro_html
               and "инструкция — она не считается за вопрос" in intro_html)
 
-        started = client.post("/survey/start", data={
-            "csrf_token": get_token(client, "/survey"),
-        })
+        start_form = {"csrf_token": get_token(client, "/survey")}
+        started = client.post("/survey/start", data=start_form)
         check("опрос: старт", started.status_code == 302)
         first_page = client.get("/survey/step")
         first_html = first_page.get_data(as_text=True)
@@ -257,10 +266,35 @@ def main() -> int:
             return "текст" if step["free_text"] else step["choices"][0]["value"]
 
         first_answer = answer_for(steps[1])
-        answered = client.post("/survey/answer", data={
-            "answer": first_answer, "csrf_token": token_from(question_page),
-        })
+        first_form = {
+            "answer": first_answer,
+            "csrf_token": token_from(question_page),
+            "question_id": question_id_from(question_page),
+        }
+        answered = client.post("/survey/answer", data=first_form)
         check("опрос: ответ принят", answered.status_code == 302)
+        check("опрос: после отправки виден счётчик сохранённых ответов",
+              "Сохранено ответов: 1" in client.get("/survey/step").get_data(as_text=True)
+              and "Сохранено ответов:" not in first_question_html)
+
+        replay = client.post("/survey/answer", data=first_form, follow_redirects=True)
+        conn = connect(db_path)
+        after_replay = get_progress(conn, created["id"])
+        conn.close()
+        check("опрос: ответ из старой формы не сохраняется к следующему вопросу",
+              "Этот вопрос уже сменился" in replay.get_data(as_text=True)
+              and after_replay["step"] == 2
+              and _json.loads(after_replay["answers"]) == {
+                  str(steps[1]["question_id"]): survey_mod.validate_answer(first_answer, steps[1]),
+              })
+
+        resumed = client.post("/survey/start", data=start_form)
+        conn = connect(db_path)
+        after_restart = get_progress(conn, created["id"])
+        conn.close()
+        check("опрос: повторный старт открывает текущий шаг и сохраняет ответы",
+              resumed.status_code == 302 and resumed.location.endswith("/survey/step")
+              and dict(after_restart) == dict(after_replay))
 
         back = client.post("/survey/back", data={
             "csrf_token": get_token(client, "/survey/step"),
@@ -275,6 +309,7 @@ def main() -> int:
         client.post("/survey/answer", data={
             "answer": first_answer,
             "csrf_token": token_from(back_page),
+            "question_id": question_id_from(back_page),
         })
 
         bad_instructions = 0
@@ -298,6 +333,7 @@ def main() -> int:
                 response = client.post("/survey/answer", data={
                     "answer": answer_for(step),
                     "csrf_token": token_from(page),
+                    "question_id": question_id_from(page),
                 })
             if response.status_code != 302:
                 failed_step = (index, response.status_code)
@@ -310,9 +346,23 @@ def main() -> int:
         progress = get_progress(conn, created["id"])
         conn.close()
         check("опрос: прогресс завершён", progress["status"] == "completed")
+        completed_restart = client.post("/survey/start", data=start_form)
+        conn = connect(db_path)
+        after_completed_restart = get_progress(conn, created["id"])
+        conn.close()
+        check("опрос: повторный старт после завершения открывает результат",
+              completed_restart.status_code == 302
+              and completed_restart.location.endswith("/survey")
+              and dict(after_completed_restart) == dict(progress))
         saved_answers = _json.loads(progress["answers"])
         check("опрос: сохранено 491 ответ", len(saved_answers) == 491,
               str(len(saved_answers)))
+        questions = survey_mod.questions_by_id()
+        check("опрос: сессия сохранена с каноническими ответами на все вопросы",
+              bool(progress["session_id"])
+              and saved_answers.keys() == {str(qid) for qid in questions}
+              and all(survey_mod.validate_answer(saved_answers[str(qid)], step)
+                      == saved_answers[str(qid)] for qid, step in questions.items()))
         summary = _json.loads(progress["summary"])
         check("опрос: сводка содержит 129 шкал", len(summary["scales"]) == 129,
               str(len(summary["scales"])))
@@ -356,10 +406,14 @@ def main() -> int:
         result_page = client.get("/survey")
         result_html = result_page.get_data(as_text=True)
         check("страница результатов открывается",
-              "Результаты опроса" in result_html)
-        check("результаты: кнопки скачать Excel",
+              "Результаты опроса" in result_html
+              and "Сохранено ответов: <strong>491</strong>" in result_html
+              and "Рассчитано шкал: <strong>129</strong>" in result_html)
+        check("результаты: две выгрузки Excel с пояснениями",
               "/survey/file/results" in result_html
-              and "/survey/file/portrait" in result_html)
+              and "/survey/file/portrait" in result_html
+              and "Вопросы, ваши ответы и баллы за них." in result_html
+              and "Сводка баллов, уровней и пояснений по шкалам." in result_html)
         check("результаты: шкалы сгруппированы по спектрам",
               result_html.count("шкал</span>") >= 9,
               str(result_html.count("шкал</span>")))
@@ -375,14 +429,16 @@ def main() -> int:
         original_summary = get_progress(conn, created["id"])["summary"]
         broken_summary = _json.loads(original_summary)
         broken_summary["problems"] = ["тест: сбой тематического блока"]
-        update_progress(conn, created["id"], summary=broken_summary)
+        with conn:
+            update_progress(conn, created["id"], summary=broken_summary)
         conn.close()
         problem_html = client.get("/survey").get_data(as_text=True)
         check("результаты: сообщение о сбое блока показано",
               "Замечания к обработке" in problem_html
               and "тест: сбой тематического блока" in problem_html)
         conn = connect(db_path)
-        update_progress(conn, created["id"], summary=original_summary)
+        with conn:
+            update_progress(conn, created["id"], summary=original_summary)
         conn.close()
 
         client.post("/logout", data={"csrf_token": get_token(client, "/student")})
@@ -443,10 +499,13 @@ def main() -> int:
               f"{results_page.status_code}, "
               f"{'Иванов' in results_html}, {'Результаты студентов' in results_html}")
         psy_id = user_row(db_path, "ivanov")["id"]
+        check("психолог: завершённый опрос можно открыть из списка",
+              f'href="/admin/results/{psy_id}">Открыть результаты</a>' in results_html)
         detail = client.get(f"/admin/results/{psy_id}")
         detail_html = detail.get_data(as_text=True)
         check("психолог: карточка показывает ответы M15 и ключ",
               detail.status_code == 200
+              and detail_html.count('class="assessment-task"') == len(MANUAL_CRITERIA)
               and "Задание 15" in detail_html
               and "Водителя зовут так же, как и тебя" in detail_html
               and "Максимальная сумма" in detail_html,
@@ -527,7 +586,8 @@ def main() -> int:
         check("психолог: итог виден на странице",
               "46 / 46" in client.get(f"/admin/results/{psy_id}").get_data(as_text=True))
         check("психолог: итог виден в списке",
-              ">46<" in client.get("/admin/results").get_data(as_text=True))
+              re.search(r"<td>\s*46\s*</td>",
+                        client.get("/admin/results").get_data(as_text=True)) is not None)
 
         invalid = dict(form)
         invalid["c_1_0"] = "99"
@@ -560,6 +620,8 @@ def main() -> int:
               and all(os.path.getsize(path) > 0 for path in matrix_files))
         book = load_workbook(matrix_files[0])
         sheet = book["Матрица"]
+        check("матрица: размер Excel соответствует завершённым опросам и шкалам",
+              sheet.max_row == len(matrix_rows) + 1 and sheet.max_column == len(META) + 129)
         colored = sum(1 for row in range(2, sheet.max_row + 1)
                       for col in range(len(META) + 1, sheet.max_column + 1)
                       if sheet.cell(row=row, column=col).fill.fill_type == "solid")

@@ -6,13 +6,8 @@
   <span class="badge {{ 'ok' if summary.status == 'completed' else 'bad' }}">{{ summary.status|status_label }}</span>
 </p>
 <div class="stats">
-  <span class="stat">Спектров: <strong>{{ summary.completed_spectra }}/{{ summary.spectra }}</strong></span>
-  <span class="stat">Ответов: <strong>{{ summary.answers }}</strong></span>
-  <span class="stat">Шкал: <strong>{{ summary.scales|length }}</strong></span>
-</div>
-<div class="actions-row">
-  <a class="button-link primary" href="{{ url_for('survey_file', kind='results') }}">Скачать ответы.xlsx</a>
-  <a class="button-link" href="{{ url_for('survey_file', kind='portrait') }}">Скачать портрет.xlsx</a>
+  <span class="stat">Сохранено ответов: <strong>{{ summary.answers }}</strong></span>
+  <span class="stat">Рассчитано шкал: <strong>{{ summary.scales|length }}</strong></span>
 </div>
 
 {% if summary.problems %}
@@ -22,6 +17,22 @@
   <ul>{% for problem in summary.problems %}<li>{{ problem }}</li>{% endfor %}</ul>
 </section>
 {% endif %}
+
+<section class="card">
+  <h2>Файлы Excel</h2>
+  <div class="result-downloads">
+    <div>
+      <a class="button-link" href="{{ url_for('survey_file', kind='results') }}"
+         aria-describedby="answers-download-info">Скачать ответы</a>
+      <p class="muted" id="answers-download-info">Вопросы, ваши ответы и баллы за них.</p>
+    </div>
+    <div>
+      <a class="button-link" href="{{ url_for('survey_file', kind='portrait') }}"
+         aria-describedby="portrait-download-info">Скачать портрет</a>
+      <p class="muted" id="portrait-download-info">Сводка баллов, уровней и пояснений по шкалам.</p>
+    </div>
+  </div>
+</section>
 
 <div class="filters" role="group" aria-label="Фильтр шкал">
   <label>Поиск

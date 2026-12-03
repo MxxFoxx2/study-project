@@ -27,7 +27,7 @@ from survey_engine.validation import is_valid_group, normalize_group
 
 from .db import (
     connect, count_admins, create_progress, create_user, default_db_path,
-    delete_user, get_manual_assessment, get_progress, get_user,
+    delete_user, edit_progress, get_manual_assessment, get_progress, get_user,
     get_user_by_username, init_db, list_users, save_manual_assessment,
     set_active, update_progress,
 )
@@ -35,12 +35,56 @@ from .security import load_secret_key, new_csrf_token, verify_password
 from . import survey as survey_module
 
 USERNAME_RE = re.compile(r"[A-Za-z0-9_.-]{3,32}")
-CATEGORY_STATUSES = ("formed", "partial", "not_formed")
 CATEGORY_LABELS = {
     "formed": "сформирована",
     "partial": "частично сформирована",
     "not_formed": "несформирована",
 }
+
+
+def parse_m15_assessment(form):
+    """Читает баллы и категории M15, собирая ошибки для формы."""
+    scores = {}
+    errors = []
+    for task, items in MANUAL_CRITERIA.items():
+        values = []
+        for i, (_, maximum) in enumerate(items):
+            raw = form.get(f"c_{task}_{i}", "").strip()
+            try:
+                value = int(raw)
+            except ValueError:
+                errors.append(f"Задание {task}, критерий {i + 1}: введите число.")
+                value = 0
+            else:
+                if not 0 <= value <= maximum:
+                    errors.append(f"Задание {task}, критерий {i + 1}: от 0 до {maximum}.")
+                    value = 0
+            values.append(value)
+        scores[str(task)] = values
+
+    categories = {}
+    for cat_id, _tasks, _description in MANUAL_KEYS[15]["categories"]:
+        value = form.get(f"cat_{cat_id}", "")
+        if value and value not in CATEGORY_LABELS:
+            errors.append(f"Категория {cat_id}: неизвестная оценка.")
+            value = ""
+        categories[str(cat_id)] = value
+    return scores, categories, errors
+
+
+def send_survey_export(progress, username, kind):
+    """Отдаёт выгрузку завершённого опроса из каталога результатов."""
+    if kind not in ("results", "portrait") or progress is None:
+        abort(404)
+    if progress["status"] != "completed":
+        abort(404)
+    summary = json.loads(progress["summary"] or "{}")
+    base = survey_module.results_dir().resolve()
+    target = Path(summary.get(f"{kind}_path", "") or str(base)).resolve()
+    if target.parent != base or not target.is_file():
+        abort(404)
+    return send_file(str(target), as_attachment=True,
+                     download_name=f"{username}_{kind}.xlsx")
 
 
 def create_app(db_path: str = "", secret_key: str = "", testing: bool = False) -> Flask:
@@ -272,25 +316,21 @@ def create_app(db_path: str = "", secret_key: str = "", testing: bool = False) -
     @app.route("/survey/file/<kind>")
     @student_required
     def survey_file(kind):
-        if kind not in ("results", "portrait"):
-            abort(404)
-        progress = get_progress(get_db(), current_user()["id"])
-        if progress is None or progress["status"] != "completed":
-            abort(404)
-        summary = json.loads(progress["summary"] or "{}")
-        base = survey_module.results_dir().resolve()
-        target = Path(summary.get(f"{kind}_path", "") or str(base)).resolve()
-        if target.parent != base or not target.is_file():
-            abort(404)
-        return send_file(
-            str(target), as_attachment=True,
-            download_name=f"{current_user()['username']}_{kind}.xlsx")
+        user = current_user()
+        progress = get_progress(get_db(), user["id"])
+        return send_survey_export(progress, user["username"], kind)
 
     @app.route("/survey/start", methods=["POST"])
     @student_required
     def survey_begin():
-        create_progress(get_db(), current_user()["id"])
-        flash("Опрос начат. Перед каждой методикой появится инструкция.", "ok")
+        conn = get_db()
+        user_id = current_user()["id"]
+        if create_progress(conn, user_id):
+            flash("Опрос начат. Перед каждой методикой появится инструкция.", "ok")
+        else:
+            progress = get_progress(conn, user_id)
+            if progress and progress["status"] == "completed":
+                return redirect(url_for("survey_start"))
         return redirect(url_for("survey_step"))
 
     @app.route("/survey/step")
@@ -308,88 +348,93 @@ def create_app(db_path: str = "", secret_key: str = "", testing: bool = False) -
         percent = survey_module.question_percent(
             done + 1 if step["kind"] == "question" else done)
         total = survey_module.question_count()
+        answers = json.loads(progress["answers"] or "{}")
         if step["kind"] == "instruction":
             return render_template(
                 "survey_instruction.html", step=step, index=index,
-                number=done, total=total, percent=percent,
+                number=done, total=total, percent=percent, saved_count=len(answers),
             )
-        answers = json.loads(progress["answers"] or "{}")
         return render_template(
             "survey_question.html", step=step, index=index,
             number=done + 1, total=total,
             saved=answers.get(str(step["question_id"]), ""),
-            percent=percent,
+            percent=percent, saved_count=len(answers),
         )
 
     @app.route("/survey/next", methods=["POST"])
     @student_required
     def survey_next():
         """Переход от инструкции к первому вопросу методики."""
-        progress = get_progress(get_db(), current_user()["id"])
-        if progress is None or progress["status"] == "completed":
-            return redirect(url_for("survey_start"))
         steps = survey_module.get_steps()
-        step = steps[progress["step"]]
-        if step["kind"] != "instruction":
-            abort(400)
-        update_progress(get_db(), current_user()["id"],
-                        step=progress["step"] + 1)
+        conn = get_db()
+        user_id = current_user()["id"]
+        with edit_progress(conn, user_id) as progress:
+            if progress is None or progress["status"] == "completed":
+                return redirect(url_for("survey_start"))
+            step = steps[progress["step"]]
+            if step["kind"] != "instruction":
+                abort(400)
+            update_progress(conn, user_id, step=progress["step"] + 1)
         return redirect(url_for("survey_step"))
 
     @app.route("/survey/answer", methods=["POST"])
     @student_required
     def survey_answer():
-        progress = get_progress(get_db(), current_user()["id"])
-        if progress is None or progress["status"] == "completed":
-            return redirect(url_for("survey_start"))
-        steps = survey_module.get_steps()
-        index = progress["step"]
-        step = steps[index]
-        if step["kind"] != "question":
-            abort(400)
-        number = survey_module.questions_before(steps, index) + 1
-        percent = survey_module.question_percent(number)
-
+        user = current_user()
+        user_id = user["id"]
+        question_id = request.form.get("question_id")
         raw = request.form.get("answer", "").strip()
-        try:
-            canonical = survey_module.validate_answer(raw, step)
-        except ValueError as exc:
-            return render_template(
-                "survey_question.html", step=step, index=index,
-                number=number, total=survey_module.question_count(),
-                saved=raw, error=str(exc), percent=percent,
-            )
-
-        answers = json.loads(progress["answers"] or "{}")
-        answers[str(step["question_id"])] = canonical
-        next_index = index + 1
+        steps = survey_module.get_steps()
         conn = get_db()
+        with edit_progress(conn, user_id) as progress:
+            if progress is None or progress["status"] == "completed":
+                return redirect(url_for("survey_start"))
+            index = progress["step"]
+            if not 0 <= index < len(steps):
+                return redirect(url_for("survey_start"))
+            step = steps[index]
+            if step["kind"] != "question" or question_id != str(step["question_id"]):
+                flash("Этот вопрос уже сменился. Открыт текущий шаг опроса.", "bad")
+                return redirect(url_for("survey_step"))
+            answers = json.loads(progress["answers"] or "{}")
+            try:
+                canonical = survey_module.validate_answer(raw, step)
+            except ValueError as exc:
+                number = survey_module.questions_before(steps, index) + 1
+                return render_template(
+                    "survey_question.html", step=step, index=index,
+                    number=number, total=survey_module.question_count(),
+                    saved=raw, error=str(exc), saved_count=len(answers),
+                    percent=survey_module.question_percent(number),
+                )
 
-        if next_index >= len(steps):
-            result = survey_module.finish_survey(dict(current_user()), answers)
+            answers[question_id] = canonical
+            next_index = index + 1
+            if next_index < len(steps):
+                update_progress(conn, user_id, step=next_index, answers=answers)
+                return redirect(url_for("survey_step"))
+
+            result = survey_module.finish_survey(dict(user), answers)
             summary = result["summary"]
             update_progress(
-                conn, current_user()["id"], step=next_index, answers=answers,
+                conn, user_id, step=next_index, answers=answers,
                 status="completed", completed_at=datetime.now().isoformat(sep=" "),
                 session_id=result["session_id"], summary=summary,
                 results_path=summary["results_path"],
                 portrait_path=summary["portrait_path"],
             )
-            flash("Опрос завершён, результаты и портрет сохранены.", "ok")
-            return redirect(url_for("survey_start"))
-
-        update_progress(conn, current_user()["id"], step=next_index,
-                        answers=answers)
-        return redirect(url_for("survey_step"))
+        flash("Опрос завершён, результаты и портрет сохранены.", "ok")
+        return redirect(url_for("survey_start"))
 
     @app.route("/survey/back", methods=["POST"])
     @student_required
     def survey_back():
-        progress = get_progress(get_db(), current_user()["id"])
-        if progress is None or progress["status"] == "completed":
-            return redirect(url_for("survey_start"))
-        update_progress(get_db(), current_user()["id"],
-                        step=max(0, progress["step"] - 1))
+        conn = get_db()
+        user_id = current_user()["id"]
+        with edit_progress(conn, user_id) as progress:
+            if progress is None or progress["status"] == "completed":
+                return redirect(url_for("survey_start"))
+            update_progress(conn, user_id, step=max(0, progress["step"] - 1))
         return redirect(url_for("survey_step"))
 
     # ----------------------------------------------- результаты для психолога
@@ -481,39 +526,16 @@ def create_app(db_path: str = "", secret_key: str = "", testing: bool = False) -
         errors = []
 
         if request.method == "POST":
-            scores = {}
-            for task, items in criteria.items():
-                values = []
-                for i, (_, maximum) in enumerate(items):
-                    name = f"c_{task}_{i}"
-                    raw = request.form.get(name, "").strip()
-                    try:
-                        value = int(raw)
-                    except ValueError:
-                        errors.append(f"Задание {task}, критерий {i + 1}: введите число.")
-                        value = 0
-                    if not 0 <= value <= maximum:
-                        errors.append(f"Задание {task}, критерий {i + 1}: от 0 до {maximum}.")
-                        value = 0
-                    values.append(value)
-                scores[str(task)] = values
-            categories = {}
-            for cat_id, _tasks, _description in key["categories"]:
-                value = request.form.get(f"cat_{cat_id}", "")
-                if value and value not in CATEGORY_STATUSES:
-                    errors.append(f"Категория {cat_id}: неизвестная оценка.")
-                    value = ""
-                categories[str(cat_id)] = value
-            if not errors:
-                total = sum(sum(values) for values in scores.values())
-                save_manual_assessment(
-                    conn, user_id, scores=scores, categories=categories,
-                    total=total, updated_by=current_user()["username"],
-                )
-                flash(f"Ручная оценка сохранена: {total} из 46 баллов.", "ok")
-                return redirect(url_for("admin_result", user_id=user_id))
+            scores, categories, errors = parse_m15_assessment(request.form)
+        total = sum(sum(values) for values in scores.values())
+        if request.method == "POST" and not errors:
+            save_manual_assessment(
+                conn, user_id, scores=scores, categories=categories,
+                total=total, updated_by=current_user()["username"],
+            )
+            flash(f"Ручная оценка сохранена: {total} из 46 баллов.", "ok")
+            return redirect(url_for("admin_result", user_id=user_id))
 
-        total = sum(sum(values) for values in scores.values()) if scores else 0
         return render_template(
             "admin_result.html", user=user, progress=progress, summary=summary,
             tasks=tasks, key=key, criteria=criteria, scores=scores,
@@ -541,19 +563,10 @@ def create_app(db_path: str = "", secret_key: str = "", testing: bool = False) -
     @app.route("/admin/results/<int:user_id>/file/<kind>")
     @admin_required
     def admin_result_file(user_id, kind):
-        if kind not in ("results", "portrait"):
-            abort(404)
         conn = get_db()
         user = get_user(conn, user_id)
-        progress = get_progress(conn, user_id)
-        if user is None or progress is None or progress["status"] != "completed":
+        if user is None:
             abort(404)
-        summary = json.loads(progress["summary"] or "{}")
-        base = survey_module.results_dir().resolve()
-        target = Path(summary.get(f"{kind}_path", "") or str(base)).resolve()
-        if target.parent != base or not target.is_file():
-            abort(404)
-        return send_file(str(target), as_attachment=True,
-                         download_name=f"{user['username']}_{kind}.xlsx")
+        return send_survey_export(get_progress(conn, user_id), user["username"], kind)
 
     return app

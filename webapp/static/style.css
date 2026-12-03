@@ -256,6 +256,12 @@ tr.inactive { opacity: .6; }
   border-radius: var(--radius-sm); padding: 8px 14px; font-size: var(--fs-sm);
 }
 .stat strong { color: var(--accent); }
+.result-downloads {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--sp-4);
+}
+.result-downloads p { margin: var(--sp-2) 0 0; }
 
 /* ------------------------------------------------------------ опросник */
 .instruction {
@@ -267,11 +273,30 @@ tr.inactive { opacity: .6; }
 .progress-head { display: flex; justify-content: space-between; font-size: var(--fs-sm); color: var(--muted); margin-bottom: var(--sp-2); }
 .progress-track { height: 8px; background: var(--line); border-radius: 999px; overflow: hidden; }
 .progress-fill { height: 100%; background: var(--accent); border-radius: 999px; transition: width .2s ease; }
+.saved-progress { margin: var(--sp-2) 0 0; }
 .question-text { font-size: var(--fs-lg); margin: var(--sp-4) 0; }
 .choices { display: grid; gap: var(--sp-2); }
-.score-table td { vertical-align: top; }
-.score-line { display: flex; align-items: center; gap: var(--sp-2); margin: 2px 0; }
-.score-line input { width: 72px; }
+.assessment-tasks { display: grid; gap: var(--sp-3); margin-bottom: var(--sp-5); }
+.assessment-task {
+  min-width: 0;
+  padding: var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.assessment-task h4 { margin: 0 0 var(--sp-2); }
+.assessment-task-columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-4);
+  margin-top: var(--sp-4);
+}
+.assessment-task-label { font-weight: 600; margin-bottom: var(--sp-1); }
+.assessment-task-text { white-space: pre-wrap; }
+.assessment-task-text:last-child { margin-bottom: 0; }
+.score-line { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.score-line input { width: 72px; flex: 0 0 72px; margin: 0; }
 .matrix-table th { white-space: nowrap; }
 .answer-hint { color: var(--accent); font-weight: 600; margin: var(--sp-2) 0; }
 .choice {
@@ -288,6 +313,7 @@ dd { margin: 0; font-weight: 600; }
 
 @media (max-width: 850px) {
   .grid { grid-template-columns: 1fr; }
+  .assessment-task-columns { grid-template-columns: minmax(0, 1fr); }
   dl.info { grid-template-columns: 1fr; gap: 2px; }
   dd { margin-bottom: var(--sp-2); }
   .topbar { padding: 12px 16px; }

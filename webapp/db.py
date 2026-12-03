@@ -3,6 +3,7 @@
 import json
 import os
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 from typing import List, Optional
 
@@ -134,16 +135,27 @@ def get_progress(conn: sqlite3.Connection, user_id: int) -> Optional[sqlite3.Row
     ).fetchone()
 
 
-def create_progress(conn: sqlite3.Connection, user_id: int) -> None:
+@contextmanager
+def edit_progress(conn: sqlite3.Connection, user_id: int):
+    """Читает прогресс в транзакции, которая блокирует параллельную запись."""
     with conn:
-        conn.execute(
-            "INSERT OR REPLACE INTO survey_progress (user_id, step, answers, status) "
-            "VALUES (?, 0, '{}', 'in_progress')",
+        conn.execute("BEGIN IMMEDIATE")
+        yield get_progress(conn, user_id)
+
+
+def create_progress(conn: sqlite3.Connection, user_id: int) -> bool:
+    """Создаёт прогресс только при первом запуске опроса."""
+    with conn:
+        cursor = conn.execute(
+            "INSERT INTO survey_progress (user_id) VALUES (?) "
+            "ON CONFLICT(user_id) DO NOTHING",
             (user_id,),
         )
+    return cursor.rowcount == 1
 
 
 def update_progress(conn: sqlite3.Connection, user_id: int, **fields) -> None:
+    """Обновляет прогресс в транзакции вызывающего кода."""
     if not fields:
         return
     if "answers" in fields and not isinstance(fields["answers"], str):
@@ -152,11 +164,10 @@ def update_progress(conn: sqlite3.Connection, user_id: int, **fields) -> None:
         fields["summary"] = json.dumps(fields["summary"], ensure_ascii=False)
     assignments = ", ".join(f"{key} = ?" for key in fields)
     values = list(fields.values()) + [user_id]
-    with conn:
-        conn.execute(
-            f"UPDATE survey_progress SET {assignments} WHERE user_id = ?",
-            values,
-        )
+    conn.execute(
+        f"UPDATE survey_progress SET {assignments} WHERE user_id = ?",
+        values,
+    )
 
 
 # ------------------------------------------------------- ручная оценка M15

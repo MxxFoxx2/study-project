@@ -10,6 +10,7 @@
        aria-valuemin="1" aria-valuemax="{{ total }}">
     <div class="progress-fill" style="width: {{ [percent, 1]|max }}%"></div>
   </div>
+  {% if saved_count %}<p class="muted saved-progress">Сохранено ответов: {{ saved_count }}</p>{% endif %}
 
   <h1 class="question-text">{{ step.text }}</h1>
 
@@ -23,6 +24,7 @@
 
   <form method="post" action="{{ url_for('survey_answer') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="question_id" value="{{ step.question_id }}">
     {% if step.free_text %}
       <label>Ваш ответ
         <textarea name="answer" rows="6" required

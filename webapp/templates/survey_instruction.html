@@ -10,6 +10,7 @@
        aria-valuemin="0" aria-valuemax="{{ total }}">
     <div class="progress-fill" style="width: {{ percent }}%"></div>
   </div>
+  {% if saved_count %}<p class="muted saved-progress">Сохранено ответов: {{ saved_count }}</p>{% endif %}
   <h1 class="mt-4">Инструкция</h1>
   <p class="muted">Далее {{ step.method_question_count }} вопросов; после каждого можно вернуться назад.</p>
   <div class="instruction">{{ step.text }}</div>

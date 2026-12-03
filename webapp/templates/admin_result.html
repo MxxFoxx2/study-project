@@ -44,36 +44,39 @@
   <form method="post" action="{{ url_for('admin_result', user_id=user['id']) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <h3>Ответы студента и ключ</h3>
-    <p class="muted">Против каждого задания — дословный ответ студента, ключ источника и поля для баллов. Ответ без обоснования оценивается частично.</p>
-    <div class="table-wrap">
-      <table class="score-table">
-        <thead>
-          <tr><th>Задание</th><th>Текст задания</th><th>Ответ студента</th><th>Ключ: ответ и обоснование</th><th>Баллы</th></tr>
-        </thead>
-        <tbody>
-          {% for task in tasks %}
-          {% set row = key['rows'][loop.index0] %}
-          {% set values = scores.get(task.number|string, []) %}
-          <tr>
-            <td>{{ task.number }}</td>
-            <td class="wide">{{ task.text }}</td>
-            <td class="wide">{{ task.answer or '—' }}</td>
-            <td class="wide">{{ row[1] }}; {{ row[2] }}</td>
-            <td>
-              {% for criterion in criteria[task.number] %}
-              {% set i = loop.index0 %}
-              <label class="score-line">
-                {{ criterion[0] }} (до {{ criterion[1] }})
-                <input type="number" min="0" max="{{ criterion[1] }}" step="1" required
-                       name="c_{{ task.number }}_{{ i }}"
-                       value="{{ values[i] if i < values|length else '' }}">
-              </label>
-              {% endfor %}
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+    <p class="muted">Ответ без обоснования оценивается частично.</p>
+    <div class="assessment-tasks">
+      {% for task in tasks %}
+      {% set row = key['rows'][loop.index0] %}
+      {% set values = scores.get(task.number|string, []) %}
+      <section class="assessment-task" aria-labelledby="assessment-task-{{ task.number }}">
+        <h4 id="assessment-task-{{ task.number }}">Задание {{ task.number }}</h4>
+        <p>{{ task.text }}</p>
+        <div class="assessment-task-columns">
+          <div>
+            <p class="assessment-task-label">Ответ студента</p>
+            <p class="assessment-task-text">{{ task.answer or '—' }}</p>
+          </div>
+          <div>
+            <p class="assessment-task-label">Ключ и обоснование</p>
+            <p class="assessment-task-text">{{ row[1] }}</p>
+            <p class="assessment-task-text">{{ row[2] }}</p>
+          </div>
+          <div>
+            <p class="assessment-task-label">Баллы</p>
+            {% for criterion in criteria[task.number] %}
+            {% set i = loop.index0 %}
+            <label class="score-line">
+              <span>{{ criterion[0] }} (до {{ criterion[1] }})</span>
+              <input type="number" min="0" max="{{ criterion[1] }}" step="1" required
+                     name="c_{{ task.number }}_{{ i }}"
+                     value="{{ values[i] if i < values|length else '' }}">
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+      </section>
+      {% endfor %}
     </div>
 
     <h3>Категории умений</h3>

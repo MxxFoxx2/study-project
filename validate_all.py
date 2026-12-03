@@ -7,11 +7,13 @@
     python validate_all.py
 """
 
+import argparse
 import datetime
 import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 REPORT = os.path.join(BASE, "docs", "ОТЧЁТ_ВАЛИДАЦИИ.md")
@@ -71,19 +73,17 @@ def structural_checks():
     ]
 
 
-def data_integrity_checks():
-    """Проверки целостности реальных данных: БД, ответы, M15, матрица."""
+def data_integrity_checks(db_path):
+    """Проверки указанной БД и сохранённой рядом с ней матрицы."""
     import json
-    from pathlib import Path
 
-    sys.path.insert(0, BASE)
     from openpyxl import load_workbook
 
     from survey_engine.methodology_blocks.methodology_docs import MANUAL_CRITERIA
     from webapp import survey as web_survey
-    from webapp.db import connect, default_db_path, get_manual_assessment, get_progress, list_users
+    from webapp.db import connect, get_manual_assessment, get_progress, list_users
 
-    conn = connect(default_db_path())
+    conn = connect(str(db_path))
     completed = []
     problems = []
     canonical_checked = 0
@@ -142,7 +142,7 @@ def data_integrity_checks():
                 problems.append(f"{login}: сумма M15 {assessment['total']} != {total}")
     conn.close()
 
-    matrix_path = Path(BASE) / "webapp" / "results" / "scales_matrix.xlsx"
+    matrix_path = db_path.parent / "results" / "scales_matrix.xlsx"
     matrix_rows = 0
     matrix_cols = 0
     if matrix_path.is_file():
@@ -186,7 +186,8 @@ def _summary_scales():
 
 def run_suite(name, command):
     proc = subprocess.run(
-        command, cwd=BASE, capture_output=True, text=True,
+        [command[0], "-X", "utf8", *command[1:]],
+        cwd=BASE, capture_output=True, text=True,
         encoding="utf-8", errors="replace", timeout=600,
     )
     output = proc.stdout + proc.stderr
@@ -238,26 +239,37 @@ def build_report(results, structural):
         "пока проверяются только внутри тестовых наборов.",
         "- Ручная оценка M15 хранится в БД; политику «оценивать в системе или "
         "в Excel психолога» нужно согласовать с рабочей группой.",
-        "- Валидатор проверяет реальные данные текущей БД (2 демо‑сессии): "
-        "129 шкал, 491 канонический ответ, баллы M15 и размер матрицы. "
-        "При других наборах данных проверки пересчитываются автоматически.",
+        "- Веб-набор создаёт временную БД, проходит опрос, сохраняет оценку M15 "
+        "и формирует матрицу. Проверка существующей БД включается через "
+        "`--audit-db ПУТЬ`.",
     ]
     return "\n".join(lines) + "\n"
 
 
-def main():
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Проверка движка и веб-интерфейса.")
+    parser.add_argument("--audit-db", type=Path, metavar="ПУТЬ",
+                        help="проверить указанную SQLite-базу и её сохранённые выгрузки")
+    parser.add_argument("--no-report", action="store_true",
+                        help="вывести результаты только в консоль")
+    args = parser.parse_args(argv)
+    if args.audit_db is not None and not args.audit_db.is_file():
+        parser.error("указанный файл базы данных не найден")
+
     results = [run_suite(name, command) for name, command in SUITES]
-    structural = structural_checks() + data_integrity_checks() + [broken_module_check()]
-    text = build_report(results, structural)
-    os.makedirs(os.path.dirname(REPORT), exist_ok=True)
-    with open(REPORT, "w", encoding="utf-8") as f:
-        f.write(text)
+    structural = structural_checks() + [broken_module_check()]
+    if args.audit_db is not None:
+        structural.extend(data_integrity_checks(args.audit_db))
 
     for name, _command, ok, detail in results:
         print(f"{'OK  ' if ok else 'FAIL'} {name}: {detail}")
     for name, ok, fact in structural:
         print(f"{'OK  ' if ok else 'FAIL'} {name}: {fact}")
-    print(f"\nОтчёт: {REPORT}")
+    if not args.no_report:
+        os.makedirs(os.path.dirname(REPORT), exist_ok=True)
+        with open(REPORT, "w", encoding="utf-8") as f:
+            f.write(build_report(results, structural))
+        print(f"\nОтчёт: {REPORT}")
     failed = [r for r in results if not r[2]] + [c for c in structural if not c[1]]
     return 1 if failed else 0
 

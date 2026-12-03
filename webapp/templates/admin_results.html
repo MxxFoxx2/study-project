@@ -49,11 +49,19 @@
             </span>
           </td>
           <td>{{ row.completed_at|human_datetime }}</td>
-          <td>{{ row.manual_total if row.manual_total is not none else 'не оценён' }}</td>
           <td>
-            <a class="button-link" href="{{ url_for('admin_result', user_id=row.id) }}">
-              {{ 'оценка M15' if row.status == 'completed' else 'подробнее' }}
-            </a>
+            {% if row.status == 'completed' %}
+            {{ row.manual_total if row.manual_total is not none else 'Не оценён' }}
+            {% else %}
+            —
+            {% endif %}
+          </td>
+          <td>
+            {% if row.status == 'completed' %}
+            <a class="button-link" href="{{ url_for('admin_result', user_id=row.id) }}">Открыть результаты</a>
+            {% else %}
+            —
+            {% endif %}
           </td>
         </tr>
         {% endfor %}

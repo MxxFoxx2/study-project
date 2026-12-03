@@ -80,7 +80,11 @@
 
 Запуск всех основных проверок и формирование отчёта:
 
+    python -m pip install -r webapp/requirements.txt -r survey_engine/requirements.txt
     python validate_all.py
+
+Веб-проверки используют временную БД и сами создают тестовые выгрузки.
+Для запуска без записи отчёта используйте `python validate_all.py --no-report`.
 
 Отдельные наборы:
 
