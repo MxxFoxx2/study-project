@@ -36,6 +36,13 @@ material, the following are **not** licensed by the root MIT License:
   and other user-generated or operational data;
 - documentation or presentation material that includes any of the above.
 
+See [METHODOLOGY-MATERIALS-NOTICE.md](METHODOLOGY-MATERIALS-NOTICE.md) for the
+current status of methodology and educational materials: their provenance and
+redistribution permissions have not been established. No open license is
+granted for those materials by this repository. This is a status notice, not
+a claim that redistribution is necessarily prohibited or that the project
+maintainers own the materials.
+
 No Creative Commons license is applied to the documentation at this time.
 A separate documentation license may be added only after the authorship and
 third-party content of the relevant documents have been reviewed.
